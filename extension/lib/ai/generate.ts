@@ -45,14 +45,21 @@ export async function readArticle(opts: { tabId?: number; url: string; title: st
     throw new AiError('bad_url');
   }
 
-  await ensureOrigin(origin);
-  const fetched = await send({ type: 'fetchArticle', url: opts.url });
-  if (!fetched.ok || !fetched.data) throw new AiError(fetched.error || 'fetch_failed');
-  const article = fetched.data;
-  if (article.paywalled || article.text.length < MIN_ARTICLE_CHARS) {
+  try {
+    await ensureOrigin(origin);
+    const fetched = await send({ type: 'fetchArticle', url: opts.url });
+    if (!fetched.ok || !fetched.data) throw new AiError(fetched.error || 'fetch_failed');
+    const article = fetched.data;
+    if (article.text.length >= MIN_ARTICLE_CHARS && !article.paywalled) {
+      return { ...article, title: article.title || opts.title };
+    }
+    if (tab && tab.text.length >= MIN_ARTICLE_CHARS) return { ...tab, title: tab.title || opts.title };
     throw new AiError(article.paywalled || tab?.paywalled ? 'paywalled' : 'article_short');
+  } catch (e) {
+    // The open tab is the better source: keep a usable extract if the network fetch fails.
+    if (tab && tab.text.length >= MIN_ARTICLE_CHARS) return { ...tab, title: tab.title || opts.title };
+    throw e instanceof AiError ? e : new AiError('fetch_failed', String((e as Error).message ?? e));
   }
-  return { ...article, title: article.title || opts.title };
 }
 
 export async function generateAnswer(opts: {

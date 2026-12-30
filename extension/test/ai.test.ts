@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractFromHtml } from '../lib/ai/extract';
 import { userPrompt, SYSTEM_PROMPT } from '../lib/ai/prompt';
 import { cleanArticleText, fence, looksPaywalled, sanitizeModelOutput } from '../lib/ai/sanitize';
 import { AiError } from '../lib/ai/types';
@@ -26,6 +27,21 @@ describe('article text handling', () => {
   it('flags a short paywalled teaser', () => {
     expect(looksPaywalled('Subscribe to continue reading this story.')).toBe(true);
     expect(looksPaywalled('A long reported piece. '.repeat(40))).toBe(false);
+  });
+
+  it('reads div-based article paragraphs without DOMParser', () => {
+    const html = `<!doctype html><html><head>
+      <meta property="og:title" content="חיזבאללה והנשק הכימי">
+      <title>ignored</title></head><body>
+      <div class="text_editor_paragraph rtl"><div><span>${'פסקה ראשונה עם מספיק טקסט כדי לעבור את סף הקריאה של הכתבה עצמה. '.repeat(3)}</span></div></div>
+      <div class="text_editor_paragraph rtl"><div><span>${'פסקה שנייה ממשיכה את הדיווח ומוסיפה פרטים על מה שקרה בפועל בשטח ולא רק בכותרת. '.repeat(3)}</span></div></div>
+      <div class="text_editor_paragraph rtl"><div><span>${'פסקה שלישית סוגרת את התמונה ומסבירה מה הכותרת לא אמרה במפורש לקורא. '.repeat(3)}</span></div></div>
+      </body></html>`;
+    const article = extractFromHtml(html, 'https://www.ynet.co.il/news/article/example');
+    expect(article.title).toBe('חיזבאללה והנשק הכימי');
+    expect(article.text.length).toBeGreaterThan(280);
+    expect(article.text).toContain('פסקה ראשונה');
+    expect(article.paywalled).toBe(false);
   });
 
   it('neutralises fence breakouts in untrusted article text', () => {
